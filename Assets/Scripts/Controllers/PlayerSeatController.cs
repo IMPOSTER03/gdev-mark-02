@@ -51,4 +51,39 @@ public class PlayerSeatController : MonoBehaviour
             Destroy(child.gameObject);
         }
     }
+    public void SetCurrentTurn(bool isCurrentTurn)
+    {
+        playerNameText.color = isCurrentTurn
+            ? new Color32(233, 196, 106, 255)
+            : Color.white;
+    }
+    public void SetFoldedState()
+    {
+        float opacity = player.IsFolded ? 0.4f : 1f;
+
+        CanvasGroup canvasGroup = GetComponent<CanvasGroup>();
+
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = opacity;
+        }
+    }
+    public void RevealHand()
+    {
+        if (player.IsFolded)
+        {
+            return;
+        }
+
+        foreach (Transform child in handContainer)
+        {
+            CardController card =
+                child.GetComponent<CardController>();
+
+            if (card != null)
+            {
+                card.SetFaceUp(true);
+            }
+        }
+    }
 }

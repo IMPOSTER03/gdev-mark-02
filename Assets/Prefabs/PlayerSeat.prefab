@@ -429,6 +429,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8896769817181279278}
   - component: {fileID: 7412854472578619132}
+  - component: {fileID: 3417676755673408124}
   m_Layer: 5
   m_Name: PlayerSeat
   m_TagString: Untagged
@@ -476,3 +477,15 @@ MonoBehaviour:
   chipBalanceText: {fileID: 5031988369769552225}
   handContainer: {fileID: 8723288033281855406}
   cardPrefab: {fileID: 1471329009774632101, guid: 90a9b36906e2743189d4a0540dbf9e44, type: 3}
+--- !u!225 &3417676755673408124
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8188509275315796437}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0

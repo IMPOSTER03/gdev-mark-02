@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using System;
 
 public class GameManager : MonoBehaviour
 {
@@ -30,11 +31,31 @@ public class GameManager : MonoBehaviour
     // Seat Positions
     private readonly Vector2[] seatPositions =
     {
-        new Vector2(0, -300),
+        new Vector2(0, -220),
         new Vector2(-650, 0),
         new Vector2(0, 300),
         new Vector2(650, 0)
     };
+    public int Pot => bettingManager.Pot;
+
+    public int CurrentBet => bettingManager.CurrentBet;
+
+    public Player CurrentPlayer =>
+        State == RoundState.Betting
+            ? turnManager.CurrentPlayer
+            : null;
+
+    public int AmountToCall =>
+        CurrentPlayer != null
+            ? bettingManager.GetAmountToCall(CurrentPlayer)
+            : 0;
+
+    public string WinnerMessage { get; private set; } = "";
+
+    public bool CanStartNewRound =>
+        State == RoundState.Completed &&
+        players.FindAll(player => player.Chips > 0).Count >= 2;
+    public event Action OnGameStateChanged;
 
     private void Start()
     {
@@ -43,7 +64,7 @@ public class GameManager : MonoBehaviour
         StartNewRound();
 
         // Uncomment for testing
-        TestRound();
+        // TestRound();
     }
 
     // ==========================================
@@ -77,7 +98,7 @@ public class GameManager : MonoBehaviour
         {
             return;
         }
-
+        WinnerMessage = "";
         bettingManager.Reset();
 
         foreach (Player player in players)
@@ -101,6 +122,8 @@ public class GameManager : MonoBehaviour
             {
                 seat.RenderHand();
             }
+            WinnerMessage = "Not enough players with chips.";
+            OnGameStateChanged?.Invoke();
 
             Debug.Log("Not enough players with chips.");
 
@@ -140,6 +163,8 @@ public class GameManager : MonoBehaviour
         LogGameState();
 
         LogCurrentTurn();
+        RefreshAllSeats();
+        OnGameStateChanged?.Invoke();
     }
 
     private bool HasInsufficientPlayers()
@@ -212,9 +237,22 @@ public class GameManager : MonoBehaviour
 
     private void RefreshAllSeats()
     {
-        foreach (PlayerSeatController seat in playerSeats)
+        for (int i = 0; i < playerSeats.Count; i++)
         {
+            PlayerSeatController seat = playerSeats[i];
+
             seat.RefreshPlayerInfo();
+
+            seat.SetFoldedState();
+
+            bool isCurrentTurn =
+                State == RoundState.Betting &&
+                ReferenceEquals(
+                    players[i],
+                    turnManager.CurrentPlayer
+                );
+
+            seat.SetCurrentTurn(isCurrentTurn);
         }
     }
 
@@ -339,7 +377,7 @@ public class GameManager : MonoBehaviour
 
             RefreshAllSeats();
         }
-
+        OnGameStateChanged?.Invoke();
         return true;
     }
 
@@ -429,6 +467,19 @@ public class GameManager : MonoBehaviour
         {
             winners = DetermineWinners();
         }
+        if (turnManager.GetActivePlayerCount() > 1)
+        {
+            foreach (PlayerSeatController seat in playerSeats)
+            {
+                seat.RevealHand();
+            }
+        }
+        List<string> winnerNames = new List<string>();
+        foreach (Player winner in winners)
+        {
+            winnerNames.Add(winner.Name);
+        }
+        WinnerMessage =$"Winner: {string.Join(", ", winnerNames)}" +$" | Pot: {bettingManager.Pot}";
 
         int totalPot = bettingManager.Pot;
 
