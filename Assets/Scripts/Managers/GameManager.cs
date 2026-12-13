@@ -3,30 +3,32 @@ using UnityEngine;
 
 public class GameManager : MonoBehaviour
 {
-    [SerializeField] private CardController cardPrefab;
-    [SerializeField] private Transform playerHand;
+    [SerializeField] private PlayerSeatController playerSeatPrefab;
+    [SerializeField] private Transform playersContainer;
     private readonly DeckManager deckManager = new DeckManager();
     private const int CardsPerPlayer = 3;
     private const int MaxPlayers = 4;
     private const int StartingChips = 1000;
     private readonly List<Player> players = new List<Player>();
+    private readonly List<PlayerSeatController> playerSeats =new List<PlayerSeatController>();
+
+    private readonly Vector2[] seatPositions =
+    {
+        new Vector2(0, -300),
+        new Vector2(-650, 0),
+        new Vector2(0, 300),
+        new Vector2(650, 0)
+    };
+    private const int LocalPlayerIndex = 0;
 
     void Start()
     {
         InitialisePlayer();
         DealCards();
-        RenderPlayerHand(players[0]);
+        CreatePlayerSeats();
         LogGameState();
-    }
-
-    private void CreateCard(Card card)
-    {
-        CardController cardView = Instantiate(
-            cardPrefab,
-            playerHand
-        );
-
-        cardView.SetCard(card);
+        EvaluatePlayerHands();
+        DetermineWinner();
     }
 
     private void InitialisePlayer()
@@ -57,11 +59,63 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    private void RenderPlayerHand(Player player)
+    private void EvaluatePlayerHands()
     {
-        foreach (Card card in player.Hand)
+        foreach (Player player in players)
         {
-            CreateCard(card);
+            HandResult result =HandEvaluator.Evaluate(player.Hand);
+
+            Debug.Log(
+                $"{player.Name}: {result.Rank}, " +
+                $"TieBreakers: " +
+                $"{string.Join(", ", result.TieBreakers)}"
+            );
+        }   
+    }
+
+    private Player DetermineWinner()
+    {
+        Player winner = null;
+        HandResult bestHand = null;
+
+        foreach (Player player in players)
+        {
+            if (player.IsFolded)
+            {
+                continue;
+            }
+
+            HandResult currentHand =
+                HandEvaluator.Evaluate(player.Hand);
+
+            if (winner == null ||
+                HandEvaluator.Compare(currentHand, bestHand) > 0)
+            {
+                winner = player;
+                bestHand = currentHand;
+            }
+        }
+        Debug.Log($"{winner.Name} is winner!!");
+        return winner;
+    }
+
+    private void CreatePlayerSeats()
+    {
+        for (int i = 0; i < players.Count; i++)
+        {
+            PlayerSeatController seat = Instantiate(
+                playerSeatPrefab,
+                playersContainer
+            );
+
+            RectTransform rectTransform = seat.GetComponent<RectTransform>();
+
+            rectTransform.anchoredPosition = seatPositions[i];
+
+            bool isLocalPlayer = i == LocalPlayerIndex;
+            seat.Initialize(players[i], isLocalPlayer);
+
+            playerSeats.Add(seat);
         }
     }
 
