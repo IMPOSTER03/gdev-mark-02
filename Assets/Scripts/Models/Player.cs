@@ -15,7 +15,7 @@ public class Player
     public bool IsFolded { get; private set; }
 
     public IReadOnlyList<Card> Hand => hand.AsReadOnly();
-
+    public int CurrentBet { get; private set; }
     public Player(string id, string name, int chips)
     {
         // Your implementation
@@ -53,5 +53,42 @@ public class Player
     {
         // Your implementation
         IsFolded = true;
+    }
+
+    public void PlaceBet(int amount)
+    {
+        if (amount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount));
+        }
+
+        if (amount > Chips)
+        {
+            throw new InvalidOperationException("Insufficient chips.");
+        }
+
+        if (IsFolded)
+        {
+            throw new InvalidOperationException("Folded player cannot place a bet.");
+        }
+        Chips -= amount;
+        CurrentBet += amount;
+    }
+
+    public void AddChips(int amount)
+    {
+        if (amount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount));
+        }
+
+        Chips += amount;
+    }
+
+    public void ResetForNewRound()
+    {
+        CurrentBet = 0;
+        IsFolded = false;
+        ClearHand();
     }
 }
