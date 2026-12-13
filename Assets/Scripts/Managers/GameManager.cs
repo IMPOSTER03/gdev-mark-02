@@ -3,15 +3,31 @@ using UnityEngine;
 
 public class GameManager : MonoBehaviour
 {
+    // Inspector References
     [SerializeField] private PlayerSeatController playerSeatPrefab;
     [SerializeField] private Transform playersContainer;
+
+    // Managers
     private readonly DeckManager deckManager = new DeckManager();
+    private readonly TurnManager turnManager = new TurnManager();
+    private readonly BettingManager bettingManager = new BettingManager();
+
+    // Game Configuration
     private const int CardsPerPlayer = 3;
     private const int MaxPlayers = 4;
     private const int StartingChips = 1000;
-    private readonly List<Player> players = new List<Player>();
-    private readonly List<PlayerSeatController> playerSeats =new List<PlayerSeatController>();
+    private const int LocalPlayerIndex = 0;
 
+    // Players and UI Seats
+    private readonly List<Player> players = new List<Player>();
+
+    private readonly List<PlayerSeatController> playerSeats =
+        new List<PlayerSeatController>();
+
+    // Round State
+    public RoundState State { get; private set; } = RoundState.Waiting;
+
+    // Seat Positions
     private readonly Vector2[] seatPositions =
     {
         new Vector2(0, -300),
@@ -19,63 +35,322 @@ public class GameManager : MonoBehaviour
         new Vector2(0, 300),
         new Vector2(650, 0)
     };
-    private const int LocalPlayerIndex = 0;
 
-    void Start()
+    private void Start()
     {
         InitialisePlayer();
-        DealCards();
-        CreatePlayerSeats();
-        LogGameState();
-        EvaluatePlayerHands();
-        DetermineWinner();
+
+        StartNewRound();
+
+        // Uncomment for testing
+        TestRound();
     }
+
+    // ==========================================
+    // PLAYER INITIALIZATION
+    // ==========================================
 
     private void InitialisePlayer()
     {
         players.Clear();
-        for(int i = 0; i < MaxPlayers; i++)
+
+        for (int i = 0; i < MaxPlayers; i++)
         {
-            Player player = new Player($"player-{i + 1}", $"Player {i + 1}", 1000);
+            Player player = new Player(
+                $"player-{i + 1}",
+                $"Player {i + 1}",
+                StartingChips
+            );
+
             players.Add(player);
         }
     }
 
+    // ==========================================
+    // ROUND MANAGEMENT
+    // ==========================================
+
+    public void StartNewRound()
+    {
+        if (State != RoundState.Waiting &&
+            State != RoundState.Completed)
+        {
+            return;
+        }
+
+        bettingManager.Reset();
+
+        foreach (Player player in players)
+        {
+            player.ResetForNewRound();
+
+            // Players without chips cannot participate
+            if (player.Chips == 0)
+            {
+                player.Fold();
+            }
+        }
+
+        if (HasInsufficientPlayers())
+        {
+            State = RoundState.Completed;
+
+            RefreshAllSeats();
+
+            foreach (PlayerSeatController seat in playerSeats)
+            {
+                seat.RenderHand();
+            }
+
+            Debug.Log("Not enough players with chips.");
+
+            return;
+        }
+
+        State = RoundState.Dealing;
+
+        DealCards();
+
+        // Create seats only during the first round
+        if (playerSeats.Count == 0)
+        {
+            CreatePlayerSeats();
+        }
+        else
+        {
+            foreach (PlayerSeatController seat in playerSeats)
+            {
+                seat.RefreshPlayerInfo();
+                seat.RenderHand();
+            }
+        }
+
+        turnManager.Initialize(players);
+
+        // Skip the first player if they are sitting out
+        if (turnManager.CurrentPlayer.IsFolded)
+        {
+            turnManager.MoveToNextPlayer(
+                bettingManager.CurrentBet
+            );
+        }
+
+        State = RoundState.Betting;
+
+        LogGameState();
+
+        LogCurrentTurn();
+    }
+
+    private bool HasInsufficientPlayers()
+    {
+        int eligiblePlayers = 0;
+
+        foreach (Player player in players)
+        {
+            if (!player.IsFolded)
+            {
+                eligiblePlayers++;
+            }
+        }
+
+        return eligiblePlayers < 2;
+    }
+
+    // ==========================================
+    // CARD MANAGEMENT
+    // ==========================================
+
     private void DealCards()
     {
         deckManager.GenerateDeck();
+
         deckManager.ShuffleDeck();
-        foreach (Player player in players)
-        {
-            player.ClearHand();
-        }
-        for(int i = 0; i < CardsPerPlayer; i++)
+
+        for (int i = 0; i < CardsPerPlayer; i++)
         {
             foreach (Player player in players)
             {
+                if (player.IsFolded)
+                {
+                    continue;
+                }
+
                 Card card = deckManager.DrawCard();
-                player.AddCard(card);                
+
+                player.AddCard(card);
             }
         }
     }
 
-    private void EvaluatePlayerHands()
-    {
-        foreach (Player player in players)
-        {
-            HandResult result =HandEvaluator.Evaluate(player.Hand);
+    // ==========================================
+    // PLAYER SEAT MANAGEMENT
+    // ==========================================
 
-            Debug.Log(
-                $"{player.Name}: {result.Rank}, " +
-                $"TieBreakers: " +
-                $"{string.Join(", ", result.TieBreakers)}"
+    private void CreatePlayerSeats()
+    {
+        for (int i = 0; i < players.Count; i++)
+        {
+            PlayerSeatController seat = Instantiate(
+                playerSeatPrefab,
+                playersContainer
             );
-        }   
+
+            RectTransform rectTransform =
+                seat.GetComponent<RectTransform>();
+
+            rectTransform.anchoredPosition =
+                seatPositions[i];
+
+            bool isLocalPlayer = i == LocalPlayerIndex;
+
+            seat.Initialize(players[i], isLocalPlayer);
+
+            playerSeats.Add(seat);
+        }
     }
 
-    private Player DetermineWinner()
+    private void RefreshAllSeats()
     {
-        Player winner = null;
+        foreach (PlayerSeatController seat in playerSeats)
+        {
+            seat.RefreshPlayerInfo();
+        }
+    }
+
+    // ==========================================
+    // ACTION VALIDATION
+    // ==========================================
+
+    public bool CanPerformAction(
+        Player player,
+        PlayerAction action,
+        int raiseAmount = 0
+    )
+    {
+        // Actions are allowed only during betting
+        if (State != RoundState.Betting)
+        {
+            return false;
+        }
+
+        // Validate the current player's turn
+        if (player == null ||
+            !ReferenceEquals(player, turnManager.CurrentPlayer))
+        {
+            return false;
+        }
+
+        // Folded players cannot perform actions
+        if (player.IsFolded)
+        {
+            return false;
+        }
+
+        switch (action)
+        {
+            case PlayerAction.Call:
+
+                return bettingManager.CanCall(player);
+
+            case PlayerAction.Raise:
+
+                return bettingManager.CanRaise(
+                    player,
+                    raiseAmount
+                );
+
+            case PlayerAction.Fold:
+
+                return true;
+
+            default:
+
+                return false;
+        }
+    }
+
+    // ==========================================
+    // ACTION EXECUTION
+    // ==========================================
+
+    public bool PerformAction(
+        Player player,
+        PlayerAction action,
+        int raiseAmount = 0
+    )
+    {
+        if (!CanPerformAction(player, action, raiseAmount))
+        {
+            Debug.LogWarning("Invalid player action.");
+
+            return false;
+        }
+
+        switch (action)
+        {
+            case PlayerAction.Call:
+
+                bettingManager.Call(player);
+
+                turnManager.MarkPlayerActed(player);
+
+                break;
+
+            case PlayerAction.Raise:
+
+                bettingManager.Raise(player, raiseAmount);
+
+                turnManager.ResetAfterRaise(player);
+
+                break;
+
+            case PlayerAction.Fold:
+
+                bettingManager.Fold(player);
+
+                turnManager.MarkPlayerActed(player);
+
+                break;
+
+            default:
+
+                return false;
+        }
+
+        Debug.Log(
+            $"{player.Name}: {action}, " +
+            $"Pot: {bettingManager.Pot}"
+        );
+
+        // Check whether the betting phase has ended
+        if (turnManager.IsBettingComplete(
+            bettingManager.CurrentBet))
+        {
+            CompleteRound();
+        }
+        else
+        {
+            turnManager.MoveToNextPlayer(
+                bettingManager.CurrentBet
+            );
+
+            LogCurrentTurn();
+
+            RefreshAllSeats();
+        }
+
+        return true;
+    }
+
+    // ==========================================
+    // WINNER DETERMINATION
+    // ==========================================
+
+    private List<Player> DetermineWinners()
+    {
+        List<Player> winners = new List<Player>();
+
         HandResult bestHand = null;
 
         foreach (Player player in players)
@@ -88,49 +363,172 @@ public class GameManager : MonoBehaviour
             HandResult currentHand =
                 HandEvaluator.Evaluate(player.Hand);
 
-            if (winner == null ||
-                HandEvaluator.Compare(currentHand, bestHand) > 0)
+            // First eligible player
+            if (bestHand == null)
             {
-                winner = player;
                 bestHand = currentHand;
-            }
-        }
-        Debug.Log($"{winner.Name} is winner!!");
-        return winner;
-    }
 
-    private void CreatePlayerSeats()
-    {
-        for (int i = 0; i < players.Count; i++)
-        {
-            PlayerSeatController seat = Instantiate(
-                playerSeatPrefab,
-                playersContainer
+                winners.Add(player);
+
+                continue;
+            }
+
+            int comparison = HandEvaluator.Compare(
+                currentHand,
+                bestHand
             );
 
-            RectTransform rectTransform = seat.GetComponent<RectTransform>();
+            // Stronger hand found
+            if (comparison > 0)
+            {
+                winners.Clear();
 
-            rectTransform.anchoredPosition = seatPositions[i];
+                winners.Add(player);
 
-            bool isLocalPlayer = i == LocalPlayerIndex;
-            seat.Initialize(players[i], isLocalPlayer);
+                bestHand = currentHand;
+            }
 
-            playerSeats.Add(seat);
+            // Equally strong hand found
+            else if (comparison == 0)
+            {
+                winners.Add(player);
+            }
         }
+
+        return winners;
+    }
+
+    // ==========================================
+    // ROUND COMPLETION
+    // ==========================================
+
+    private void CompleteRound()
+    {
+        State = RoundState.Showdown;
+
+        List<Player> winners;
+
+        // Only one player remains
+        if (turnManager.GetActivePlayerCount() == 1)
+        {
+            winners = new List<Player>();
+
+            foreach (Player player in players)
+            {
+                if (!player.IsFolded)
+                {
+                    winners.Add(player);
+
+                    break;
+                }
+            }
+        }
+
+        // Multiple players remain: evaluate their hands
+        else
+        {
+            winners = DetermineWinners();
+        }
+
+        int totalPot = bettingManager.Pot;
+
+        bettingManager.DistributePot(winners);
+
+        foreach (Player winner in winners)
+        {
+            Debug.Log($"Winner: {winner.Name}");
+        }
+
+        Debug.Log($"Distributed pot: {totalPot}");
+
+        State = RoundState.Completed;
+
+        RefreshAllSeats();
+
+        LogGameState();
+
+        Debug.Log($"Round State: {State}");
+    }
+
+    // ==========================================
+    // DEBUGGING AND LOGGING
+    // ==========================================
+
+    private void LogCurrentTurn()
+    {
+        Debug.Log(
+            $"Current turn: {turnManager.CurrentPlayer.Name}"
+        );
     }
 
     private void LogGameState()
     {
+        int totalChips = bettingManager.Pot;
+
         foreach (Player player in players)
         {
             Debug.Log(
-                $"{player.Name}: {player.Hand.Count} cards, " +
-                $"{player.Chips} chips"
+                $"{player.Name}: " +
+                $"Cards = {player.Hand.Count}, " +
+                $"Chips = {player.Chips}, " +
+                $"Bet = {player.CurrentBet}, " +
+                $"Folded = {player.IsFolded}"
             );
+
+            totalChips += player.Chips;
         }
 
         Debug.Log(
             $"Remaining cards: {deckManager.RemainingCards}"
         );
+
+        Debug.Log($"Pot: {bettingManager.Pot}");
+
+        Debug.Log($"Current bet: {bettingManager.CurrentBet}");
+
+        Debug.Log($"Total chips in game: {totalChips}");
+    }
+
+    // ==========================================
+    // TEMPORARY TESTING
+    // ==========================================
+
+    private void TestRound()
+    {
+        PerformAction(
+            players[0],
+            PlayerAction.Raise,
+            100
+        );
+
+        PerformAction(
+            players[1],
+            PlayerAction.Call
+        );
+
+        PerformAction(
+            players[2],
+            PlayerAction.Raise,
+            100
+        );
+
+        PerformAction(
+            players[3],
+            PlayerAction.Fold
+        );
+
+        PerformAction(
+            players[0],
+            PlayerAction.Call
+        );
+
+        PerformAction(
+            players[1],
+            PlayerAction.Call
+        );
+
+        Debug.Log($"Final Round State: {State}");
+
+        Debug.Log($"Remaining Pot: {bettingManager.Pot}");
     }
 }
