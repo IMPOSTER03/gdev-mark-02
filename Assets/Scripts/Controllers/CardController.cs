@@ -68,4 +68,38 @@ public class CardController : MonoBehaviour
     {
         SetFaceUp(!isFaceUp);
     }
+    public void SetCard(NetworkCard card)
+    {
+        if (card == null)
+            return;
+
+        if (card.rank < 2 || card.rank > 14)
+        {
+            Debug.LogError("Invalid card rank: " + card.rank);
+            return;
+        }
+
+        if (!System.Enum.TryParse<Suit>(
+            card.suit,
+            true,
+            out Suit suit))
+        {
+            Debug.LogError("Invalid card suit: " + card.suit);
+            return;
+        }
+
+        Card localCard = new Card((Rank)card.rank, suit);
+
+        SetCard(localCard);
+        SetFaceUp(true);
+    }
+
+    public void SetHiddenCard()
+    {
+        rankTop.text = "";
+        rankBottom.text = "";
+        suitText.text = "";
+
+        SetFaceUp(false);
+    }
 }
