@@ -13,6 +13,16 @@ const (
 	RoomLeft    = "room_left"
 	RoomState   = "room_state"
 	Error       = "error"
+
+	StartGame = "start_game"
+	Action    = "player_action"
+	NextRound = "next_round"
+
+	GameStarted    = "game_started"
+	GameState      = "game_state"
+	PrivateHand    = "private_hand"
+	RoundCompleted = "round_completed"
+	GameEnded      = "game_ended"
 )
 
 type IncomingMessage struct {
@@ -36,4 +46,10 @@ type JoinRoomPayload struct {
 
 type RoomMessagePayload struct {
 	Message string `json:"message"`
+}
+type PlayerActionPayload struct {
+	Action      PlayerAction `json:"action"`
+	Amount      int          `json:"amount"`
+	RoundNumber int          `json:"roundNumber"`
+	TurnVersion uint64       `json:"turnVersion"`
 }

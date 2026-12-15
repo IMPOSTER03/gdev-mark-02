@@ -50,6 +50,15 @@ func (h *Hub) Run() {
 				client.ID,
 			)
 
+			// Send player identity to the connected client
+			h.sendToClient(
+				client,
+				"connected",
+				map[string]any{
+					"playerId": client.ID,
+				},
+			)
+
 		case client := <-h.unregister:
 
 			h.removeClient(client)
@@ -95,6 +104,15 @@ func (h *Hub) handleMessage(incoming ClientMessage) {
 
 	case models.RoomMessage:
 		h.handleRoomMessage(client, message.Payload)
+
+	case models.StartGame:
+		h.handleStartGame(client)
+
+	case models.Action:
+		h.handlePlayerAction(client, message.Payload)
+
+	case models.NextRound:
+		h.handleNextRound(client)
 
 	default:
 		h.sendError(client, "unknown message type")
@@ -238,6 +256,7 @@ func (h *Hub) handleLeaveRoom(client *Client) {
 }
 
 func (h *Hub) leaveRoom(client *Client) {
+
 	if client.RoomCode == "" {
 		return
 	}
@@ -256,11 +275,22 @@ func (h *Hub) leaveRoom(client *Client) {
 		return
 	}
 
-	if existingRoom != nil {
-		h.broadcastRoomState(existingRoom)
-	} else {
+	// No connected players remain.
+	if existingRoom == nil {
 		log.Printf("Empty room %s deleted", code)
+		return
 	}
+
+	// Handle disconnection during an ongoing game.
+	if existingRoom.HasGame() {
+		h.handleGameDisconnection(
+			existingRoom,
+			client.ID,
+		)
+	}
+
+	// Broadcast updated room membership and host.
+	h.broadcastRoomState(existingRoom)
 }
 
 // ==========================================

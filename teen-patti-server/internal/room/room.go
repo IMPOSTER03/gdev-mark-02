@@ -1,8 +1,13 @@
 package room
 
-import "errors"
+import (
+	"errors"
+
+	"teen-patti-server/internal/game"
+)
 
 const MaxPlayers = 4
+const MinPlayers = 2
 
 type Member struct {
 	ID   string `json:"id"`
@@ -13,6 +18,9 @@ type Room struct {
 	Code    string   `json:"roomCode"`
 	HostID  string   `json:"hostId"`
 	Members []Member `json:"players"`
+
+	Engine      *game.Engine `json:"-"`
+	TurnVersion uint64       `json:"-"`
 }
 
 func NewRoom(code string, host Member) *Room {
@@ -80,4 +88,12 @@ func (r *Room) RemoveMember(playerID string) bool {
 	}
 
 	return false
+}
+
+func (r *Room) HasGame() bool {
+	return r.Engine != nil
+}
+
+func (r *Room) IsHost(playerID string) bool {
+	return r.HostID == playerID
 }

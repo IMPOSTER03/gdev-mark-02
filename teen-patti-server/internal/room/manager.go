@@ -80,6 +80,10 @@ func (m *Manager) JoinRoom(
 		return nil, errors.New("room not found")
 	}
 
+	if existingRoom.HasGame() {
+		return nil, errors.New("game has already started")
+	}
+
 	if err := existingRoom.AddMember(member); err != nil {
 		return nil, err
 	}
