@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"teen-patti-server/internal/websocket"
 )
@@ -12,6 +13,12 @@ func main() {
 	hub := websocket.NewHub()
 
 	go hub.Run()
+
+	port := os.Getenv("PORT")
+
+	if port == "" {
+		port = "8080"
+	}
 
 	http.HandleFunc("/ws", func(
 		w http.ResponseWriter,
@@ -24,12 +31,13 @@ func main() {
 		w http.ResponseWriter,
 		r *http.Request,
 	) {
+		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("Server is running"))
 	})
 
-	log.Println("Server started on port 8080")
+	log.Printf("Server started on port %s", port)
 
-	err := http.ListenAndServe(":8080", nil)
+	err := http.ListenAndServe(":"+port, nil)
 
 	if err != nil {
 		log.Fatal(err)

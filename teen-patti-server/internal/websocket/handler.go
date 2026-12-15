@@ -3,21 +3,50 @@ package websocket
 import (
 	"log"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gorilla/websocket"
 )
 
+func isAllowedOrigin(r *http.Request) bool {
+
+	origin := r.Header.Get("Origin")
+
+	// Allow native clients such as Unity Editor
+	// and Postman when no Origin header is provided.
+	if origin == "" {
+		return true
+	}
+
+	allowedOrigins := strings.Split(
+		os.Getenv("ALLOWED_ORIGINS"),
+		",",
+	)
+
+	for _, allowedOrigin := range allowedOrigins {
+
+		if strings.TrimSpace(allowedOrigin) == origin {
+			return true
+		}
+	}
+
+	log.Printf("Rejected WebSocket origin: %s", origin)
+
+	return false
+}
+
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-
-	// Local development only
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
+	CheckOrigin:     isAllowedOrigin,
 }
 
-func ServeWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
+func ServeWS(
+	hub *Hub,
+	w http.ResponseWriter,
+	r *http.Request,
+) {
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 
