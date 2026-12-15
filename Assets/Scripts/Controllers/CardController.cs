@@ -6,6 +6,9 @@ public class CardController : MonoBehaviour
     [SerializeField] private TMP_Text rankTop;
     [SerializeField] private TMP_Text rankBottom;
     [SerializeField] private TMP_Text suitText;
+    [SerializeField] private GameObject cardBack;
+
+    private bool isFaceUp = true;
 
     private string GetRankText(Rank rank)
     {
@@ -53,5 +56,16 @@ public class CardController : MonoBehaviour
         rankTop.color = cardColor;
         rankBottom.color = cardColor;
         suitText.color = cardColor;
+    }
+
+    public void SetFaceUp(bool faceUp)
+    {
+        isFaceUp = faceUp;
+        cardBack.SetActive(!faceUp);
+    }
+
+    public void FlipCard()
+    {
+        SetFaceUp(!isFaceUp);
     }
 }
