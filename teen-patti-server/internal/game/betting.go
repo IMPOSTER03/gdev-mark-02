@@ -123,7 +123,7 @@ func (b *BettingManager) DistributePot(
 	seen := make(map[string]bool)
 
 	for _, winner := range winners {
-		if winner == nil || winner.IsFolded {
+		if winner == nil || winner.IsFolded || !winner.IsConnected {
 			return errors.New("invalid winner")
 		}
 

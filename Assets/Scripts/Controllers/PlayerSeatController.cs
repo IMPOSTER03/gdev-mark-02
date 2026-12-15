@@ -45,9 +45,9 @@ public class PlayerSeatController : MonoBehaviour
 
     private void ClearHandUI()
     {
-        // Your implementation
         foreach (Transform child in handContainer)
         {
+            child.gameObject.SetActive(false);
             Destroy(child.gameObject);
         }
     }
@@ -84,6 +84,69 @@ public class PlayerSeatController : MonoBehaviour
             {
                 card.SetFaceUp(true);
             }
+        }
+    }
+    public void UpdateNetworkPlayer(
+        PublicPlayerData player,
+        bool isLocalPlayer)
+    {
+        string displayName = player.name;
+
+        if (isLocalPlayer)
+        {
+            displayName += " (YOU)";
+        }
+
+        if (!player.isConnected)
+        {
+            displayName += " (Disconnected)";
+        }
+
+        playerNameText.text = displayName;
+
+        chipBalanceText.text = $"{player.chips} Chips";
+
+        CanvasGroup canvasGroup = GetComponent<CanvasGroup>();
+
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = !player.isConnected
+                ? 0.25f
+                : player.isFolded
+                    ? 0.4f
+                    : 1f;
+        }
+    }
+    public void RenderHiddenHand(int cardCount)
+    {
+        ClearHandUI();
+
+        for (int i = 0; i < cardCount; i++)
+        {
+            CardController cardView = Instantiate(
+                cardPrefab,
+                handContainer
+            );
+
+            cardView.SetHiddenCard();
+        }
+    }
+    public void RenderNetworkHand(
+        System.Collections.Generic.List<NetworkCard> cards)
+    {
+        ClearHandUI();
+
+        if (cards == null)
+            return;
+
+        foreach (NetworkCard card in cards)
+        {
+            CardController cardView = Instantiate(
+                cardPrefab,
+                handContainer
+            );
+
+            cardView.SetCard(card);
         }
     }
 }
